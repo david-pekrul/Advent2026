@@ -170,4 +170,6 @@ case class Vector(deltaX: Int, deltaY: Int) {
     case DOWN => 'v'
     case LEFT => '<'
   }
+
+ 
 }
