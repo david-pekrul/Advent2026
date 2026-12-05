@@ -66,6 +66,8 @@ object Day4 {
           }
 
           if (updatedMap.isEmpty) {
+            //This is throwing away a TON of work, forcing the next iteration to start over from the beginning
+            //It _should_ be somehow possible to up the loop size here, reindex everything and continue?
             return None //there was a collision of two
           }
 
