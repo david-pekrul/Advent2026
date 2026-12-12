@@ -96,7 +96,7 @@ object Helpers {
   }
 }
 
-case class Coord(x: Int, y: Int) {
+case class Coord(x: Long, y: Long) {
   def neighbors(): Set[Coord] = {
     ALL_4_DIRECTIONS.map(_.apply(this)).toSet
   }
@@ -137,12 +137,12 @@ object Vector extends Enumeration {
   }
 }
 
-case class Vector(deltaX: Int, deltaY: Int) {
+case class Vector(deltaX: Long, deltaY: Long) {
   def apply(coord: Coord): Coord = {
     Coord(coord.x + deltaX, coord.y + deltaY)
   }
 
-  def scale(s: Int): Vector = {
+  def scale(s: Long): Vector = {
     Vector(deltaX * s, deltaY * s)
   }
 

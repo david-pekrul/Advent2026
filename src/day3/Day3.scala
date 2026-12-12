@@ -29,7 +29,8 @@ object Day3 {
 
     def countSquaresWithTopLeft(topLeft: Coord): Int = {
       val range = Math.min(maxX - topLeft.x, maxY - topLeft.y)
-      Range.inclusive(1, range).foldLeft(0)((count, dist) => {
+
+      (1L to range).foldLeft(0)((count, dist) => {
         if (
           coords.contains(Coord(topLeft.x + dist, topLeft.y + dist)) //bottom right
             && coords.contains(Coord(topLeft.x, topLeft.y + dist)) //bottom left
