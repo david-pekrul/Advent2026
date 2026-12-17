@@ -7,8 +7,8 @@ import scala.annotation.tailrec
 object Day9 {
   def main(args: Array[String]): Unit = {
     val startTime = System.nanoTime()
-    val rawLines = Helpers.readFile("src/day9/test2.txt")
-    //    val rawLines = Helpers.readFile("src/day9/day9.txt")
+    //    val rawLines = Helpers.readFile("src/day9/test2.txt")
+    val rawLines = Helpers.readFile("src/day9/day9.txt")
 
     val data = parse(rawLines)
     val placed = solve1(data)
@@ -163,9 +163,23 @@ object Day9 {
           }
         }).toSeq
 
-        val updatedStates = updatesToApply.map(nextOCWToApply => {
-          (currentChain :+ nextOCWToApply._1, currentAssignments.updated(nextOCWToApply._1, nextOCWToApply._2))
-        })
+        val updatedStates = updatesToApply
+          .map(nextOCWToApply => {
+            (currentChain :+ nextOCWToApply._1, currentAssignments.updated(nextOCWToApply._1, nextOCWToApply._2))
+          })
+          .filter { (chain, state) => {
+            //determine if the last placed wire turns a neighboring dot into a 1-in situation
+            val neighborDots = chain.last.neighbors().filter(state.contains).map(n => n -> state(n)).filter(_._2 == Wire.dot)
+            val isGood = neighborDots.forall { case (c, w) => {
+              c.neighbors()
+                .count(dotNeighbor => {
+                  val n2 = state.getOrElse(dotNeighbor, Wire.hash)
+                  n2 == Wire.dot || n2.outs.map(_.apply(dotNeighbor)).contains(c)
+                }) >= 2
+            }}
+            isGood
+          }
+          }
 
         updatedStates
       })
