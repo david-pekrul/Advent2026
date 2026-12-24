@@ -7,15 +7,15 @@ import scala.annotation.tailrec
 object Day9 {
   def main(args: Array[String]): Unit = {
     val startTime = System.nanoTime()
-    val rawLines = Helpers.readFile("src/day9/test2.txt")
-    //    val rawLines = Helpers.readFile("src/day9/day9.txt")
+    //    val rawLines = Helpers.readFile("src/day9/test2.txt")
+    val rawLines = Helpers.readFile("src/day9/day9.txt")
 
     val data = parse(rawLines)
     val placed = solve1(data)
     val part1 = printCost(placed)
     println(s"Part 1:  $part1")
 
-    val allPlaced = solve2c(placed)
+    val allPlaced = solve2e(placed)
     val part2 = printCost(allPlaced)
     println(s"Part 2: $part2")
 
@@ -33,28 +33,11 @@ object Day9 {
     case dot extends Wire('.', Set(), isConnector = false, printCost = 0)
     case hash extends Wire('#', Set(), isConnector = false, printCost = 0)
 
-
   object WireUtil extends Enumeration {
     val lookup = Wire.values.map(w => w.c -> w).toMap
 
     def parse(c: Char): Wire = {
       lookup(c)
-    }
-  }
-
-  case class Segment(coords: Seq[Coord]) {
-    def start = coords.head
-
-    def end = coords.last
-
-    def tryMerge(other: Segment): Option[Segment] = {
-      if (other.start == this.end) {
-        Some(Segment(this.coords ++ other.coords.tail))
-      } else if (this.start == other.end) {
-        Some(Segment(other.coords ++ this.coords.tail))
-      } else {
-        None
-      }
     }
   }
 
@@ -117,197 +100,6 @@ object Day9 {
     allPlaced
   }
 
-
-  def solve2(data: Map[Coord, Wire]): Map[Coord, Wire] = {
-
-    @tailrec
-    def _run(allStates: Seq[(Seq[Coord], Map[Coord, Wire])]): Map[Coord, Wire] = {
-
-      println(allStates.size)
-      val allUpdatedStates = allStates.flatMap(currentState => {
-
-        val (currentChain, currentAssignments) = currentState
-        val currentCoord = currentChain.last
-        val currentWire = currentAssignments(currentCoord)
-
-        val outsToTargets = currentWire.outs
-          .map(outV => (outV, outV.apply(currentCoord)))
-          .filter(outVC => currentAssignments.contains(outVC._2))
-          .map(outVC => outVC :* currentAssignments(outVC._2))
-
-        val forwardOutCoordWires = outsToTargets.filter(ocw => !currentChain.contains(ocw._2))
-
-        val updatesToApply = forwardOutCoordWires.flatMap(nextOCW => {
-          //out vector, coord, wire
-          if (nextOCW._3.isConnector) {
-            //pointing to a connector
-            //does it connect?
-            val result = if (nextOCW._3.outs.exists(nextsOut => nextsOut.apply(nextOCW._2) == currentCoord)) {
-              //this wire is not in the current chain, and it has a valid connection in from the current wire
-              Seq((nextOCW._2, nextOCW._3))
-            } else {
-              Seq() //this existing wire points to a non-valid input for another wire.
-            }
-            result
-          } else {
-            //pointer to a dot; put this dot as every possible connector
-            //any invalid options will be filtered out later
-            //any final answers will be identified later
-            val allWiresApplied = Wire.values.toSeq
-              .filter(_.isConnector)
-              .filter(_.outs.contains(nextOCW._1.reverse()))
-              .map(newWire => {
-                (nextOCW._2, newWire)
-              })
-            allWiresApplied
-          }
-        }).toSeq
-
-        val updatedStates = updatesToApply
-          .map(nextOCWToApply => {
-            (currentChain :+ nextOCWToApply._1, currentAssignments.updated(nextOCWToApply._1, nextOCWToApply._2))
-          })
-          .filter { (chain, state) => {
-            //determine if the last placed wire turns a neighboring dot into a 1-in situation
-            val neighborDots = chain.last.neighbors().filter(state.contains).map(n => n -> state(n)).filter(_._2 == Wire.dot)
-            val isGood = neighborDots.forall { case (c, w) => {
-              c.neighbors()
-                .count(dotNeighbor => {
-                  val n2 = state.getOrElse(dotNeighbor, Wire.hash)
-                  n2 == Wire.dot || n2.outs.map(_.apply(dotNeighbor)).contains(c)
-                }) >= 2
-            }
-            }
-            isGood
-          }
-          }
-
-        updatedStates
-      })
-
-      if (allUpdatedStates.isEmpty) {
-        ???
-      }
-
-      val solutionOpt = allUpdatedStates
-        .filter(x => x._1.size == x._2.size)
-        .filter { case (start +: _ :+ end, assignments) => {
-          //does the last wire placed actually go into the first wire???
-          val startingWire = assignments(start)
-          assignments(end).outs.contains(end.vectorTo(start))
-        }
-        }
-      if (solutionOpt.nonEmpty) {
-        return solutionOpt.head._2
-      }
-
-      _run(allUpdatedStates)
-    }
-
-    val startingCoord = data.filter(_._2.isConnector).find(coordWire => {
-      val neighbors = coordWire._1.neighbors().map(n => data.getOrElse(n, Wire.hash))
-      neighbors.contains(Wire.dot) && neighbors.exists(_.isConnector)
-    }).get._1
-
-    val filteredData = data.filter(_._2 != Wire.hash)
-
-    val answer = _run(Seq((Seq(startingCoord), filteredData)))
-    answer
-  }
-
-  def solve2b(data: Map[Coord, Wire]): Map[Coord, Wire] = {
-
-    @tailrec
-    def _run(allStates: Seq[(Seq[Coord], Map[Coord, Wire])], count: Long = 1L): Map[Coord, Wire] = {
-
-
-      val currentState = allStates.last
-      if (count % 1000 == 0) {
-        println(count + "\t\t" + allStates.size + "\t" + currentState._1.size)
-      }
-
-      val (currentChain, currentAssignments) = currentState
-      val currentCoord = currentChain.last
-      val currentWire = currentAssignments(currentCoord)
-
-      val outsToTargets = currentWire.outs
-        .map(outV => (outV, outV.apply(currentCoord)))
-        .filter(outVC => currentAssignments.contains(outVC._2))
-        .map(outVC => outVC :* currentAssignments(outVC._2))
-
-      val forwardOutCoordWires = outsToTargets.filter(ocw => !currentChain.contains(ocw._2))
-
-      val updatesToApply = forwardOutCoordWires.flatMap(nextOCW => {
-        //out vector, coord, wire
-        if (nextOCW._3.isConnector) {
-          //pointing to a connector
-          //does it connect?
-          val result = if (nextOCW._3.outs.exists(nextsOut => nextsOut.apply(nextOCW._2) == currentCoord)) {
-            //this wire is not in the current chain, and it has a valid connection in from the current wire
-            Seq((nextOCW._2, nextOCW._3))
-          } else {
-            Seq() //this existing wire points to a non-valid input for another wire.
-          }
-          result
-        } else {
-          //pointer to a dot; put this dot as every possible connector
-          //any invalid options will be filtered out later
-          //any final answers will be identified later
-          val allWiresApplied = Wire.values.toSeq
-            .filter(_.isConnector)
-            .filter(_.outs.contains(nextOCW._1.reverse()))
-            .map(newWire => {
-              (nextOCW._2, newWire)
-            })
-          allWiresApplied
-        }
-      }).toSeq
-
-      val updatedStates = updatesToApply
-        .map(nextOCWToApply => {
-          (currentChain :+ nextOCWToApply._1, currentAssignments.updated(nextOCWToApply._1, nextOCWToApply._2))
-        })
-        .filter { (chain, state) => {
-          //determine if the last placed wire turns a neighboring dot into a 1-in situation
-          val neighborDots = chain.last.neighbors().filter(state.contains).map(n => n -> state(n)).filter(_._2 == Wire.dot)
-          val isGood = neighborDots.forall { case (c, w) => {
-            c.neighbors()
-              .count(dotNeighbor => {
-                val n2 = state.getOrElse(dotNeighbor, Wire.hash)
-                n2 == Wire.dot || n2.outs.map(_.apply(dotNeighbor)).contains(c)
-              }) >= 2
-          }
-          }
-          isGood
-        }
-        }
-
-      val solutionOpt = updatedStates
-        .filter(x => x._1.size == x._2.size)
-        .filter { case (start +: _ :+ end, assignments) => {
-          //does the last wire placed actually go into the first wire???
-          val startingWire = assignments(start)
-          assignments(end).outs.contains(end.vectorTo(start))
-        }
-        }
-      if (solutionOpt.nonEmpty) {
-        return solutionOpt.head._2
-      }
-
-      _run(allStates.dropRight(1) ++ updatedStates, count + 1)
-    }
-
-    val startingCoord = data.filter(_._2.isConnector).find(coordWire => {
-      val neighbors = coordWire._1.neighbors().map(n => data.getOrElse(n, Wire.hash))
-      neighbors.contains(Wire.dot) && neighbors.exists(_.isConnector)
-    }).get._1
-
-    val filteredData = data.filter(_._2 != Wire.hash)
-
-    val answer = _run(Seq((Seq(startingCoord), filteredData)))
-    answer
-  }
-
   def solve2c(data: Map[Coord, Wire]): Map[Coord, Wire] = {
 
     val allDotIslands = data.filter(_._2 == Wire.dot).foldLeft(Set[Set[Coord]]())((allIslands, nextCoordDot) => {
@@ -323,9 +115,7 @@ object Day9 {
       allIslands.removedAll(islandsToJoin) + merged
     })
 
-    val idxToIsland = allDotIslands.zipWithIndex.map(kv => kv._2 -> kv._1).toMap
-
-    val idxToIslandSolutions = idxToIsland.map { case (islandIndex, dotIsland) => {
+    val allIslandSolutions = allDotIslands.map { case (dotIsland) => {
 
       val wiresConnectingToIsland = dotIsland
         .flatMap(_.neighbors()).map(n => n -> data.getOrElse(n, Wire.hash))
@@ -335,11 +125,177 @@ object Day9 {
 
       val miniProblem = wiresConnectingToIsland ++ dotIsland.map(d => d -> Wire.dot).toMap
       val islandSolutions = _solveIsland(Set(miniProblem)).toSeq
-      islandIndex -> islandSolutions
+      islandSolutions
     }
     }
 
+    val allPossible = allIslandSolutions.toSeq.sortBy(x => x.size).foldLeft(Seq(data))((acc, nextIslandSolutions) => {
+      acc.flatMap(prev => nextIslandSolutions.map(n => prev ++ n))
+    })
+
+    val foundSolution = allPossible.find(isLoop)
+    foundSolution.get
+  }
+
+  def solve2d(data: Map[Coord, Wire]): Map[Coord, Wire] = {
+    val nonHashData = data.filter(_._2 != Wire.hash)
+    val startingPoint = nonHashData.filter(_._2.isConnector).head
+    val loopSize = nonHashData.size
+
+    def _findFarthestPoints(depth: Int, frontEdge: Set[Coord], distances: Map[Coord, Set[Int]]): Map[Coord, Set[Int]] = {
+      if (depth == loopSize / 2) {
+        return distances
+      }
+
+      val nextEdge = frontEdge.flatMap(current => {
+        val currentOuts = nonHashData.get(current) match {
+          case None => Set[Vector]()
+          case Some(Wire.dot) => {
+            Vector.ALL_4_DIRECTIONS.toSet
+          }
+          case Some(w) => {
+            w.outs
+          }
+        }
+        currentOuts
+          .map(out => out.apply(current))
+          .filter(nonHashData.contains)
+        //filter(how to make sure it's still going forward, whatever that means?
+      })
+
+      val updatedDistances = nextEdge.foldLeft(distances)((acc, next) => {
+        acc.updatedWith(next)(depthsOpt => Some(depthsOpt.getOrElse(Set()) + depth))
+      })
+
+      _findFarthestPoints(depth + 1, nextEdge, updatedDistances)
+    }
+
+    val depths = _findFarthestPoints(1, Set(startingPoint._1), Map(startingPoint._1 -> Set(0)))
+
     ???
+  }
+
+  def solve2e(data: Map[Coord, Wire]): Map[Coord, Wire] = {
+    //start at a corner, and the corners must be visited in order.
+    val (minX, maxX) = data.map(_._1.x).toSeq.sorted match {
+      case head +: _ :+ end => (head, end)
+    }
+    val (minY, maxY) = data.map(_._1.y).toSeq.sorted match {
+      case head +: _ :+ end => (head, end)
+    }
+
+    val nonHashData = data.filter(_._2 != Wire.hash)
+
+    //assumes that a hash is not in the corner, which is true for my cases
+    val topLeft = Coord(minX, minY)
+    val topRight = Coord(maxX, minY)
+    val bottomLeft = Coord(minX, maxY)
+    val bottomRight = Coord(maxX, maxY)
+
+    val inOrder = Seq(topLeft, topRight, bottomRight, bottomLeft, topLeft)
+
+    @tailrec
+    def _buildPaths(currentStates: Seq[(Seq[Coord], Map[Coord, Wire])]): Map[Coord, Wire] = {
+
+      val updatedStates = currentStates.flatMap { case (currentPath, currentState) => {
+        val currentCoord = currentPath.last
+        val currentWire = currentState(currentCoord)
+
+        val nextOpts = currentWire.outs.map(v => v -> v.apply(currentCoord))
+          .filter(n => {
+            //this point hasn't been visited
+            //a wire must have pointed to it, so it must be on the board
+            !currentPath.contains(n._2)
+          }).headOption
+
+        if (nextOpts.isEmpty) {
+          Seq()
+        } else {
+          val (vTo, nextCoord) = nextOpts.head
+
+          val nextWire = currentState(nextCoord)
+          val nextOptions = if (nextWire.isConnector) {
+            if (!nextWire.outs.contains(vTo.reverse())) {
+              throw new IllegalStateException("the wire doesn't point back to it's previous!")
+            }
+            val updatedPath = currentPath :+ nextCoord
+            Seq((updatedPath, currentState))
+          } else if (nextWire == Wire.dot) {
+
+            val validWireOptions = Wire.values
+              .filter(w => w.outs.contains(vTo.reverse())) //make sure it connects to the wire it came from
+              .filter(w => {
+                val nextOut = w.outs.filter(_ != vTo.reverse()).head
+                val nextNextCoord = nextOut.apply(nextCoord)
+                currentState.contains(nextNextCoord) && (currentState(nextNextCoord).outs.contains(nextOut.reverse()) || currentState(nextNextCoord) == Wire.dot)
+              })
+
+            validWireOptions.toSeq.map(w => (currentPath :+ nextCoord, currentState.updated(nextCoord, w)))
+          } else {
+            throw new IllegalStateException("not valid???")
+          }
+
+          nextOptions
+        }
+
+      }
+      }
+
+      //filter out the nextOptions that go in the wrong loop order
+      val validUpdatedStates = updatedStates.filter(updatedState => {
+        val path = updatedState._1
+        val last = path.last
+        if (inOrder.contains(last)) {
+          val inOrderNeeded = inOrder.reverse.dropWhile(_ != last).reverse
+          inOrder.containsSlice(path.filter(inOrder.contains))
+        } else {
+          true //didn't hit a corner, so don't care yet
+        }
+      })
+
+      //      val solution = validUpdatedStates.find{ (path,state) => {path.head == topLeft && path.last == topLeft}}
+      val solution = validUpdatedStates.find { (path, state) => path.size == state.size }
+      if (solution.isDefined) {
+        return solution.get._2
+      }
+
+      _buildPaths(validUpdatedStates)
+    }
+
+    val startPath = Seq(topLeft, Vector.RIGHT.apply(topLeft))
+
+    val solution = _buildPaths(Seq((startPath, nonHashData)))
+    solution
+  }
+
+  def isLoop(state: Map[Coord, Wire]): Boolean = {
+
+    val targetCount = state.count(_._2.isConnector)
+
+    val (startcoord, startWire) = state.find(_._2.isConnector).get
+
+    @tailrec
+    def _containsLoop(at: Coord, out: Vector, seen: Set[Coord]): Boolean = {
+      val nextCoord = out.apply(at)
+      if (nextCoord == startcoord) {
+        return seen.size == targetCount
+      }
+      val nextOut = state.get(nextCoord) match {
+        case None => return false //hit the edge of the island
+        case Some(nextWire) => {
+          nextWire match {
+            case Wire.hash | Wire.dot => return false //hit a non-loop point
+            case nextWire: Wire => {
+              nextWire.outs.filter(_ != out.reverse()).head
+            }
+          }
+        }
+      }
+      _containsLoop(nextCoord, nextOut, seen + nextCoord)
+    }
+
+    _containsLoop(startcoord, startWire.outs.head, Set(startcoord))
+
   }
 
   /*
@@ -355,25 +311,30 @@ object Day9 {
 
     val nextStates = allStates.flatMap(currentState => {
 
-      val nextDot = currentState.filter(x => x._2.isConnector)
+      val nextDotOpt = currentState.filter(x => x._2.isConnector)
         .flatMap(currentWire => currentWire._2.outs.map(v => (v.apply(currentWire._1), v.reverse(), currentState.getOrElse(v.apply(currentWire._1), Wire.hash))).toSeq)
-        .find(x => x._3 == Wire.dot).get
+        .find(x => x._3 == Wire.dot)
 
+      nextDotOpt match {
+        case None => Seq() //there are dots left, but the currentState doesn't have anything pointing in to one. The dots are a new island.
+        case Some(nextDot) => {
+          val (dotCoord, requiredOutVector, dotWire) = nextDot
+          val possibleOptions = Wire.values.filter(w => w.outs.contains(requiredOutVector))
+            .map(w => (dotCoord, w)).toSeq
 
-      val (dotCoord, requiredOutVector, dotWire) = nextDot
-      val possibleOptions = Wire.values.filter(w => w.outs.contains(requiredOutVector))
-        .map(w => (dotCoord, w)).toSeq
+          val updatesApplied = possibleOptions.map(next => {
+            val update = currentState.updated(next._1, next._2)
+            if (isValid(next._1, update)) {
+              update
+            } else {
+              Map[Coord, Wire]()
+            }
+          }).filter(_.nonEmpty)
 
-      val updatesApplied = possibleOptions.map(next => {
-        val update = currentState.updated(next._1, next._2)
-        if (isValid(next._1, update)) {
-          update
-        } else {
-          Map[Coord, Wire]()
+          updatesApplied
         }
-      }).filter(_.nonEmpty)
+      }
 
-      updatesApplied
     })
 
     _solveIsland(nextStates)
@@ -400,7 +361,7 @@ object Day9 {
       }
     }
     val outConnectionsAreValid = neighborToResult.forall(_._2)
-    if(!outConnectionsAreValid) {
+    if (!outConnectionsAreValid) {
       return false
     }
     //need to check if the current placement created an internal loop.
@@ -409,7 +370,7 @@ object Day9 {
     @tailrec
     def _containsLoop(at: Coord, out: Vector): Boolean = {
       val nextCoord = out.apply(at)
-      if(nextCoord == coord) {
+      if (nextCoord == coord) {
         return true //LOOP!
       }
       val nextOut = state.get(nextCoord) match {
@@ -423,7 +384,7 @@ object Day9 {
           }
         }
       }
-      _containsLoop(nextCoord,nextOut)
+      _containsLoop(nextCoord, nextOut)
     }
 
     //if it has a loop, it doesn't matter which way we go;
@@ -481,7 +442,6 @@ object Day9 {
   def stringMap(data: Seq[Map[Coord, Wire]]): String = {
     data.map(stringMap).mkString("\r\n------------\r\n")
   }
-
 
   def printCost(data: Map[Coord, Wire]): Long = {
     /*
